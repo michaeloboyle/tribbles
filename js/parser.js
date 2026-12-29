@@ -1,4 +1,7 @@
 export default class SessionParser {
+  // Live mode sends one response as multiple calls to parse().
+  countedMessages = new Set();
+
   parse(text) {
     const lines = text.split('\n').filter(l => l.trim());
     const entries = [];
@@ -32,8 +35,11 @@ export default class SessionParser {
       // Capture model
       if (msg.model && !session.model) session.model = msg.model;
 
-      // Accumulate tokens
-      if (msg.usage) {
+      // Keep every content block, but count repeated assistant usage once.
+      const id = entry.type === 'assistant' && msg.id;
+      const countUsage = msg.usage && (!id || !this.countedMessages.has(id));
+      if (countUsage) {
+        if (id) this.countedMessages.add(id);
         session.totalTokens.input += msg.usage.input_tokens || 0;
         session.totalTokens.output += msg.usage.output_tokens || 0;
         session.totalTokens.cacheCreation += msg.usage.cache_creation_input_tokens || 0;
@@ -77,11 +83,12 @@ export default class SessionParser {
       } else if (entry.type === 'assistant') {
         if (!msg.content || !Array.isArray(msg.content)) continue;
 
-        const tokenInfo = msg.usage ? {
+        let tokenInfo = countUsage ? {
           input: msg.usage.input_tokens || 0,
           output: msg.usage.output_tokens || 0,
         } : null;
 
+        const firstStep = session.steps.length;
         for (const block of msg.content) {
           if (block.type === 'thinking' && block.thinking) {
             session.steps.push({
@@ -94,6 +101,7 @@ export default class SessionParser {
               index: stepIndex++, type: 'assistant_text', timestamp: ts,
               uuid: entry.uuid, text: block.text, tokens: tokenInfo,
             });
+            tokenInfo = null;
           } else if (block.type === 'tool_use') {
             const inp = block.input || {};
             const filePaths = this.extractFilePaths(block.name, inp);
@@ -108,8 +116,11 @@ export default class SessionParser {
               step.bashCommands = this.parseBashCommand(inp.command);
             }
             session.steps.push(step);
+            tokenInfo = null;
           }
         }
+        // A thinking-only entry can carry the first copy of the usage.
+        if (tokenInfo && session.steps.length > firstStep) session.steps[firstStep].tokens = tokenInfo;
       }
     }
 

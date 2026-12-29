@@ -20,7 +20,7 @@ export function startLive(sessionId) {
   showApp();
   document.getElementById('live-indicator').classList.add('visible');
 
-  const parser = new SessionParser();
+  let parser;
   let session = null;
   let graphModel = null;
   let renderer = null;
@@ -33,6 +33,8 @@ export function startLive(sessionId) {
   liveEventSource.addEventListener('init', (e) => {
     // Initial batch of all existing content
     const text = JSON.parse(e.data);
+    // An SSE reconnect starts with a fresh snapshot of the full session.
+    parser = new SessionParser();
     session = parser.parse(text);
 
     // Clear previous graph completely before creating new renderer

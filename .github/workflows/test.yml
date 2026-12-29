@@ -18,3 +18,12 @@ jobs:
       # nothing to install. unittest discovery picks up any tests/test_*.py.
       - name: Run unit tests
         run: python -m unittest discover -s tests -p "test_*.py" -v
+
+  parser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: node --test tests/parser.mjs
